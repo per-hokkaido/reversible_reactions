@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>可逆反応と化学平衡シミュレーション</title>
+<style>
+    :root {
+        --color-a: #E74C3C; /* 粒子Aの色（赤） */
+        --color-b: #3498DB; /* 粒子Bの色（青） */
+        --bg-color: #ECF0F1;
+        --panel-bg: #FFFFFF;
+        --text-color: #2C3E50;
+        --border-color: #BDC3C7;
+    }
+
+    * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        font-family: "Hiragino Maru Gothic ProN", "Meiryo", sans-serif;
+    }
+
+    body {
+        background-color: var(--bg-color);
+        color: var(--text-color);
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        overflow: hidden;
+    }
+
+    header {
+        background-color: var(--text-color);
+        color: white;
+        padding: 10px 20px;
+        text-align: center;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        z-index: 10;
+    }
+
+    .container {
+        display: flex;
+        flex: 1;
+        padding: 15px;
+        gap: 15px;
+        height: calc(100vh - 50px);
+    }
+
+    /* 左側：シミュレーションエリア */
+    .main-panel {
+        flex: 2;
+        background: var(--panel-bg);
+        border-radius: 12px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+        display: flex;
+        flex-direction: column;
+        position: relative;
+        overflow: hidden;
+    }
+
+    #simCanvas {
+        flex: 1;
+        width: 100%;
+        height: 100%;
+        background-color: #FDFDFD;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .heat-controls {
+        display: flex;
+        justify-content: center;
+        gap: 20px;
+        padding: 15px;
+        background-color: #FAFAFA;
+    }
+
+    .heat-btn {
+        padding: 10px 20px;
+        font-size: 16px;
+        font-weight: bold;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.2s;
+        box-shadow: 0 4px 0 rgba(0,0,0,0.2);
+        user-select: none;
+    }
+    .heat-btn:active {
+        transform: translateY(4px);
+        box-shadow: 0 0 0 rgba(0,0,0,0.2);
+    }
+    #heatBtn { background-color: #e74c3c; color: white; }
+    #heatBtn:hover { background-color: #c0392b; }
+    #coolBtn { background-color: #3498db; color: white; }
+    #coolBtn:hover { background-color: #2980b9; }
+
+    /* 右側：コントロールパネル */
+    .side-panel {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        overflow-y: auto;
+    }
+
+    .card {
+        background: var(--panel-bg);
+        padding: 15px;
+        border-radius: 12px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    h3 {
+        font-size: 16px;
+        border-bottom: 2px solid var(--border-color);
+        padding-bottom: 5px;
+        margin-bottom: 5px;
+    }
+
+    canvas.graph {
+        width: 100%;
+        height: 150px;
+        background: #F9F9F9;
+        border: 1px solid var(--border-color);
+        border-radius: 6px;
+    }
+
+    .slider-group {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+    .slider-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 13px;
+    }
+    input[type=range] {
+        flex: 1;
+        margin: 0 10px;
+    }
+
+    .button-group {
+        display: flex;
+        gap: 10px;
+    }
+    .action-btn {
+        flex: 1;
+        padding: 8px;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: bold;
+        transition: background 0.2s;
+        color: white;
+    }
+    #addABtn { background-color: var(--color-a); }
+    #addBBtn { background-color: var(--color-b); }
+    #addABtn:hover { background-color: #c0392b; }
+    #addBBtn:hover { background-color: #2980b9; }
+    
+    #resetBtn {
+        background-color: #95a5a6;
+        color: white;
+        margin-top: 5px;
+    }
+    #resetBtn:hover { background-color: #7f8c8d; }
+
+    .stats {
+        display: flex;
+        justify-content: space-around;
+        font-size: 14px;
+        font-weight: bold;
+    }
+    .stat-a { color: var(--color-a); }
+    .stat-b { color: var(--color-b); }
+
+</style>
+</head>
+<body>
+
+<header>
+    <h2>可逆反応と化学平衡シミュレーション (A ⇌ B)</h2>
+</header>
+
+<div class="container">
+    <div class="main-panel">
+        <canvas id="simCanvas"></canvas>
+        <div class="heat-controls">
+            <button id="heatBtn" class="heat-btn">🔥 加熱する (長押し)</button>
+            <button id="coolBtn" class="heat-btn">❄️ 冷却する (長押し)</button>
+        </div>
+    </div>
+
+    <div class="side-panel">
+        
+        <div class="card">
+            <h3>ポテンシャルエネルギー</h3>
+            <canvas id="energyCanvas" class="graph"></canvas>
+            <div class="slider-group">
+                <div class="slider-row">
+                    <span>Aのエネルギー</span>
+                    <input type="range" id="eaSlider" min="10" max="150" value="50">
+                </div>
+                <div class="slider-row">
+                    <span>Bのエネルギー</span>
+                    <input type="range" id="ebSlider" min="10" max="150" value="100">
+                </div>
+                <div class="slider-row">
+                    <span>活性化エネルギー</span>
+                    <input type="range" id="eactSlider" min="150" max="300" value="200">
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>粒子数の変化</h3>
+            <canvas id="barCanvas" class="graph"></canvas>
+            <div class="stats">
+                <span class="stat-a" id="countA">A: 0個</span>
+                <span class="stat-b" id="countB">B: 0個</span>
+            </div>
+            <div class="button-group">
+                <button id="addABtn" class="action-btn">+ 粒子Aを追加</button>
+                <button id="addBBtn" class="action-btn">+ 粒子Bを追加</button>
+            </div>
+            <button id="resetBtn" class="action-btn">🔄 リセット</button>
+        </div>
+        
+    </div>
+</div>
+
+<script>
+/**
+ * 物理・化学モデルの設定
+ */
+const model = {
+    EA: 50,      // 状態Aのポテンシャルエネルギー
+    EB: 100,     // 状態Bのポテンシャルエネルギー
+    Eact: 200,   // 活性化エネルギー (山の頂上)
+    mass: 1.0,   // 粒子の質量
+    radius: 8,   // 粒子の半径
+    reactionProb: 0.05, // 毎フレーム、エネルギー条件を満たした際に反応する確率
+};
+
+// 状態フラグ
+let isHeating = false;
+let isCooling = false;
+
+// 粒子リスト
+let particles = [];
+
+// Canvasコンテキスト取得
+const simCanvas = document.getElementById('simCanvas');
+const simCtx = simCanvas.getContext('2d');
+const energyCanvas = document.getElementById('energyCanvas');
+const energyCtx = energyCanvas.getContext('2d');
+const barCanvas = document.getElementById('barCanvas');
+const barCtx = barCanvas.getContext('2d');
+
+// UI要素
+const countA_label = document.getElementById('countA');
+const countB_label = document.getElementById('countB');
+
+/**
+ * 粒子クラス
+ */
+class Particle {
+    constructor(x, y, type) {
+        this.x = x;
+        this.y = y;
+        // 初期運動エネルギーをランダムに設定
+        const initialV = Math.random() * 4 + 4;
+        const angle = Math.random() * Math.PI * 2;
+        this.vx = Math.cos(angle) * initialV;
+        this.vy = Math.sin(angle) * initialV;
+        this.type = type; // 'A' or 'B'
+        this.radius = model.radius;
+    }
+
+    // 運動エネルギー K = 1/2 m v^2
+    getKineticEnergy() {
+        return 0.5 * model.mass * (this.vx ** 2 + this.vy ** 2);
+    }
+
+    // 運動エネルギーをセット（速度の大きさをスケーリング）
+    setKineticEnergy(newK) {
+        if (newK < 0.1) newK = 0.1; // 最低速度の保証
+        if (newK > 500) newK = 500; // 暴走防止の上限
+        const currentK = this.getKineticEnergy();
+        const scale = Math.sqrt(newK / currentK);
+        this.vx *= scale;
+        this.vy *= scale;
+    }
+
+    update(width, height) {
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // 壁との完全弾性衝突
+        if (this.x < this.radius) { this.x = this.radius; this.vx *= -1; }
+        if (this.x > width - this.radius) { this.x = width - this.radius; this.vx *= -1; }
+        if (this.y < this.radius) { this.y = this.radius; this.vy *= -1; }
+        if (this.y > height - this.radius) { this.y = height - this.radius; this.vy *= -1; }
+    }
+
+    draw(ctx) {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        
+        // 立体的なグラデーション
+        const grad = ctx.createRadialGradient(
+            this.x - this.radius * 0.3, this.y - this.radius * 0.3, this.radius * 0.1,
+            this.x, this.y, this.radius
+        );
+        
+        if (this.type === 'A') {
+            grad.addColorStop(0, '#ff9a9e');
+            grad.addColorStop(1, '#e74c3c');
+        } else {
+            grad.addColorStop(0, '#85c1e9');
+            grad.addColorStop(1, '#3498db');
+        }
+        
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.closePath();
+    }
+}
+
+/**
+ * 粒子間の完全弾性衝突を処理
+ */
+function resolveCollisions() {
+    for (let i = 0; i < particles.length; i++) {
+        for (let j = i + 1; j < particles.length; j++) {
+            let p1 = particles[i];
+            let p2 = particles[j];
+            let dx = p2.x - p1.x;
+            let dy = p2.y - p1.y;
+            let dist = Math.hypot(dx, dy);
+            let minDist = p1.radius + p2.radius;
+
+            if (dist < minDist) {
+                // 重なりを解消
+                let overlap = minDist - dist;
+                let nx = dx / dist;
+                let ny = dy / dist;
+                p1.x -= nx * overlap / 2;
+                p1.y -= ny * overlap / 2;
+                p2.x += nx * overlap / 2;
+                p2.y += ny * overlap / 2;
+
+                // 速度の衝突計算（質量が同じと仮定）
+                let kx = p1.vx - p2.vx;
+                let ky = p1.vy - p2.vy;
+                let p = (nx * kx + ny * ky); 
+                // 遠ざかっている場合は衝突処理しない
+                if (p < 0) continue;
+
+                p1.vx -= p * nx;
+                p1.vy -= p * ny;
+                p2.vx += p * nx;
+                p2.vy += p * ny;
+            }
+        }
+    }
+}
+
+/**
+ * 反応ロジックの評価
+ */
+function checkReactions() {
+    for (let p of particles) {
+        let k = p.getKineticEnergy();
+        
+        if (p.type === 'A') {
+            let barrierA = Math.max(0, model.Eact - model.EA);
+            // 運動エネルギーが壁を越えており、確率判定にパスしたら反応
+            if (k >= barrierA && Math.random() < model.reactionProb) {
+                p.type = 'B';
+                // 新しいエネルギー: 持っていたエネルギー + (AとBのポテンシャル差)
+                let newK = k + (model.EA - model.EB);
+                p.setKineticEnergy(newK);
+            }
+        } else {
+            let barrierB = Math.max(0, model.Eact - model.EB);
+            if (k >= barrierB && Math.random() < model.reactionProb) {
+                p.type = 'A';
+                // 新しいエネルギー: 持っていたエネルギー + (BとAのポテンシャル差)
+                let newK = k + (model.EB - model.EA);
+                p.setKineticEnergy(newK);
+            }
+        }
+    }
+}
+
+/**
+ * 熱源による温度変化
+ */
+function applyHeatOrCold() {
+    if (isHeating) {
+        particles.forEach(p => p.setKineticEnergy(p.getKineticEnergy() * 1.02));
+    }
+    if (isCooling) {
+        particles.forEach(p => p.setKineticEnergy(p.getKineticEnergy() * 0.98));
+    }
+}
+
+/**
+ * ポテンシャルエネルギー曲線の描画
+ */
+function drawEnergyGraph() {
+    const w = energyCanvas.width;
+    const h = energyCanvas.height;
+    energyCtx.clearRect(0, 0, w, h);
+
+    // 最大値を300として正規化
+    const scaleY = (val) => h - (val / 320) * h;
+    
+    const yA = scaleY(model.EA);
+    const yB = scaleY(model.EB);
+    const yAct = scaleY(model.Eact);
+
+    energyCtx.beginPath();
+    energyCtx.moveTo(0, yA);
+    // ベジェ曲線で山を描く
+    energyCtx.bezierCurveTo(w*0.3, yA, w*0.3, yAct, w*0.5, yAct);
+    energyCtx.bezierCurveTo(w*0.7, yAct, w*0.7, yB, w, yB);
+    
+    energyCtx.lineWidth = 4;
+    energyCtx.strokeStyle = '#2C3E50';
+    energyCtx.stroke();
+
+    // ラベルの描画
+    energyCtx.font = "14px sans-serif";
+    energyCtx.fillStyle = "#E74C3C";
+    energyCtx.fillText("A", 10, yA - 10);
+    energyCtx.fillStyle = "#3498DB";
+    energyCtx.fillText("B", w - 20, yB - 10);
+    energyCtx.fillStyle = "#7f8c8d";
+    energyCtx.fillText("活性化状態", w/2 - 35, yAct - 10);
+}
+
+/**
+ * 粒子数の棒グラフを描画
+ */
+function drawBarGraph() {
+    const w = barCanvas.width;
+    const h = barCanvas.height;
+    barCtx.clearRect(0, 0, w, h);
+
+    let countA = 0;
+    let countB = 0;
+    for(let p of particles){
+        if(p.type === 'A') countA++;
+        else countB++;
+    }
+    let total = countA + countB;
+    
+    countA_label.innerText = `A: ${countA}個`;
+    countB_label.innerText = `B: ${countB}個`;
+
+    if (total === 0) return;
+
+    const maxH = h - 20;
+    const hA = (countA / total) * maxH;
+    const hB = (countB / total) * maxH;
+
+    // Aの棒
+    barCtx.fillStyle = '#E74C3C';
+    barCtx.fillRect(w * 0.2, h - hA, w * 0.2, hA);
+    
+    // Bの棒
+    barCtx.fillStyle = '#3498DB';
+    barCtx.fillRect(w * 0.6, h - hB, w * 0.2, hB);
+}
+
+/**
+ * メインループ
+ */
+function loop() {
+    // Canvasのリサイズ対応
+    if(simCanvas.width !== simCanvas.clientWidth) simCanvas.width = simCanvas.clientWidth;
+    if(simCanvas.height !== simCanvas.clientHeight) simCanvas.height = simCanvas.clientHeight;
+    if(energyCanvas.width !== energyCanvas.clientWidth) energyCanvas.width = energyCanvas.clientWidth;
+    if(barCanvas.width !== barCanvas.clientWidth) barCanvas.width = barCanvas.clientWidth;
+
+    const w = simCanvas.width;
+    const h = simCanvas.height;
+
+    // 物理更新
+    resolveCollisions();
+    checkReactions();
+    applyHeatOrCold();
+
+    // 描画
+    simCtx.clearRect(0, 0, w, h);
+    
+    // 加熱・冷却時の背景エフェクト
+    if(isHeating) {
+        simCtx.fillStyle = "rgba(231, 76, 60, 0.05)";
+        simCtx.fillRect(0,0,w,h);
+    } else if(isCooling) {
+        simCtx.fillStyle = "rgba(52, 152, 219, 0.05)";
+        simCtx.fillRect(0,0,w,h);
+    }
+
+    particles.forEach(p => {
+        p.update(w, h);
+        p.draw(simCtx);
+    });
+
+    drawEnergyGraph();
+    drawBarGraph();
+
+    requestAnimationFrame(loop);
+}
+
+/**
+ * UIイベントの設定
+ */
+function addParticles(type, count) {
+    for (let i = 0; i < count; i++) {
+        let x = Math.random() * (simCanvas.width - 40) + 20;
+        let y = Math.random() * (simCanvas.height - 40) + 20;
+        particles.push(new Particle(x, y, type));
+    }
+}
+
+document.getElementById('addABtn').addEventListener('click', () => addParticles('A', 10));
+document.getElementById('addBBtn').addEventListener('click', () => addParticles('B', 10));
+document.getElementById('resetBtn').addEventListener('click', () => { particles = []; });
+
+// スライダーの連動
+const eaSlider = document.getElementById('eaSlider');
+const ebSlider = document.getElementById('ebSlider');
+const eactSlider = document.getElementById('eactSlider');
+
+eaSlider.addEventListener('input', (e) => {
+    model.EA = parseInt(e.target.value);
+    // 活性化エネルギーがAのエネルギーを下回らないように補正
+    if(model.Eact < model.EA) {
+        model.Eact = model.EA;
+        eactSlider.value = model.Eact;
+    }
+});
+ebSlider.addEventListener('input', (e) => {
+    model.EB = parseInt(e.target.value);
+    if(model.Eact < model.EB) {
+        model.Eact = model.EB;
+        eactSlider.value = model.Eact;
+    }
+});
+eactSlider.addEventListener('input', (e) => {
+    let val = parseInt(e.target.value);
+    // 活性化エネルギーはAとBのエネルギーより低くならない
+    if(val < Math.max(model.EA, model.EB)) {
+        val = Math.max(model.EA, model.EB);
+        eactSlider.value = val;
+    }
+    model.Eact = val;
+});
+
+// 加熱・冷却ボタンの制御 (PC & スマホ対応)
+const heatBtn = document.getElementById('heatBtn');
+const coolBtn = document.getElementById('coolBtn');
+
+heatBtn.addEventListener('mousedown', () => isHeating = true);
+heatBtn.addEventListener('mouseup', () => isHeating = false);
+heatBtn.addEventListener('mouseleave', () => isHeating = false);
+heatBtn.addEventListener('touchstart', (e) => { e.preventDefault(); isHeating = true; });
+heatBtn.addEventListener('touchend', () => isHeating = false);
+
+coolBtn.addEventListener('mousedown', () => isCooling = true);
+coolBtn.addEventListener('mouseup', () => isCooling = false);
+coolBtn.addEventListener('mouseleave', () => isCooling = false);
+coolBtn.addEventListener('touchstart', (e) => { e.preventDefault(); isCooling = true; });
+coolBtn.addEventListener('touchend', () => isCooling = false);
+
+// 起動時に初期粒子を配置してループ開始
+addParticles('A', 20);
+addParticles('B', 20);
+requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>
